@@ -17,7 +17,7 @@ locates the resulting Unity executable.
   with:
     unity-version: "2022.3.22f1" # optional, default: lts
     cli-version: "" # optional, default: latest from manifest
-    cli-channel: "beta" # optional, default: beta. alpha, beta, or empty for stable
+    cli-channel: "stable" # optional, default: stable. alpha or beta for prereleases
     cache: "false" # optional, default: false. caches the installed Editor across runs
 ```
 
@@ -37,11 +37,9 @@ Outputs:
 > cache limit, shared across any other caches in the repo and across
 > multiple Unity versions here.
 
-> [!NOTE]
-> The Unity CLI is still under development, and the stable channel's manifest
-> is sometimes unavailable — only the beta channel reliably has one. That's
-> why `cli-channel` currently defaults to `beta`. This default will change
-> once the stable channel is consistently available.
+`cli-channel` accepts `stable`, `beta`, or `alpha`; an empty value also selects
+stable. Unity's installer uses the channel when resolving the latest version;
+an explicit `cli-version` selects that version directly.
 
 Runs on Linux, macOS, and Windows runners (Windows uses Unity's `install.ps1`
 instead of `install.sh`).

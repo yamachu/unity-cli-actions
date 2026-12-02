@@ -14,9 +14,9 @@ inputs:
     required: false
     default: ""
   cli-channel:
-    description: "Unity CLI release channel: alpha, beta, or empty for stable"
+    description: "Unity CLI release channel: stable, beta, or alpha (empty also means stable)"
     required: false
-    default: "beta"
+    default: "stable"
   cache:
     description: "Cache the installed Unity Editor across runs (keyed by OS, arch, and unity-version)"
     required: false
@@ -33,19 +33,33 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Select Unity CLI channel
+      id: cli-channel
+      shell: bash
+      env:
+        CLI_CHANNEL: ${{ inputs.cli-channel }}
+      run: |
+        channel=$(printf '%s' "$CLI_CHANNEL" | tr '[:upper:]' '[:lower:]')
+        case "$channel" in
+          ""|stable) channel="" ;;
+          alpha|beta) ;;
+          *) echo "Invalid cli-channel: '$CLI_CHANNEL'. Allowed: stable, beta, alpha, or empty." >&2; exit 1 ;;
+        esac
+        echo "channel=$channel" >> "$GITHUB_OUTPUT"
+
     - name: Install Unity CLI (Linux/macOS)
       if: runner.os != 'Windows'
       shell: bash
       env:
         UNITY_CLI_VERSION: ${{ inputs.cli-version }}
-        UNITY_CLI_CHANNEL: ${{ inputs.cli-channel }}
+        UNITY_CLI_CHANNEL: ${{ steps.cli-channel.outputs.channel }}
       run: curl -fsSL https://public-cdn.cloud.unity3d.com/hub/prod/cli/install.sh | bash
 
     - name: Install Unity CLI (Windows)
       if: runner.os == 'Windows'
       shell: pwsh
       env:
-        UNITY_CLI_CHANNEL: ${{ inputs.cli-channel }}
+        UNITY_CLI_CHANNEL: ${{ steps.cli-channel.outputs.channel }}
       run: |
         $target = "${{ inputs.cli-version }}"
         if (-not $target) { $target = "latest" }
@@ -62,7 +76,24 @@ runs:
         else
           export PATH="$HOME/.unity/bin:$PATH"
         fi
-        unity install-path </dev/null > /tmp/install_roots.txt
+        unity install-path </dev/null | awk '
+          { sub(/\r$/, "") }
+          NR == 1 && $0 == "key\tvalue" { table = 1; next }
+          table {
+            if (index($0, "path\t") == 1 && length($0) > 5) {
+              print substr($0, 6)
+              found = 1
+            }
+            next
+          }
+          NF { print; found = 1 }
+          END {
+            if (!found) {
+              print "Could not determine Unity install roots" > "/dev/stderr"
+              exit 1
+            }
+          }
+        ' > /tmp/install_roots.txt
         {
           echo "paths<<UNITY_INSTALL_ROOTS_EOF"
           cat /tmp/install_roots.txt
@@ -107,7 +138,7 @@ runs:
           elif [ "$RUNNER_OS" = "Windows" ]; then
             found=$(find "$install_root" -maxdepth 3 -type f -iname "Unity.exe" | head -1)
           else
-            found=$(find "$install_root" -maxdepth 3 -type f -name "Unity*" | head -1)
+            found=$(find "$install_root" -maxdepth 3 -type f -name "Unity" | head -1)
           fi
           if [ -n "$found" ]; then
             editor_path="$found"
